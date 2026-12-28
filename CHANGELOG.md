@@ -17,6 +17,7 @@ The first release. New since the last test version on GitHub (1.5.3):
 - Text in the number fields can be marked with the mouse and replaced
 - Fixed: a new curve floated in the air when it was started from a smooth curve
 - Fixed: the click that `editor_gui` triggers when the mouse button is released was taken for a new one
+- `tools/get_models.py` can be started with a double click and finds the game by itself, with a [guide](docs/get-models.md)
 
 # Test versions before the release
 

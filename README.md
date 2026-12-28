@@ -101,16 +101,19 @@ The code of AMT Extended is still in the history of this repository.
 
 ## Installation
 
-1. Put the files into a folder `amt_extended_plus` in the resources of your server. The name must not contain a `+`.
-2. Make the models for smooth curves and edges. They belong to Rockstar Games and are not part of this repository, so a
-   script takes them from your own copy of the game. It needs [Python](https://www.python.org) 3.8 or newer:
+1. Download the files: click on the green button **Code** at the top of this page, then on **Download ZIP**. Unpack the ZIP
+   file and rename the folder to `amt_extended_plus`. The name must not contain a `+`.
+2. Get the models for smooth curves and edges. They belong to Rockstar Games and are not part of this repository, so a
+   small script takes them from your own copy of the game:
 
-   ```
-   python tools/get_models.py "C:/Games/GTA San Andreas"
-   ```
+   - Install [Python](https://www.python.org/downloads/) (free).
+   - Double-click `get_models.py` in the folder `tools`.
+   - Press Enter when it shows the folder of your game.
 
-   Without this step everything else works, but *One smooth object* and the objects for the edge do not.
-3. Type into the console of the server:
+   **Never used Python before? [This guide](docs/get-models.md) explains every step** and what to do if something goes
+   wrong. Without this step everything else works, but *One smooth object* and the objects for the edge do not.
+3. Put the folder `amt_extended_plus` into the resources of your server.
+4. Type into the console of the server:
 
    ```
    refresh
@@ -119,7 +122,7 @@ The code of AMT Extended is still in the history of this repository.
    ```
 
    The permission is needed to copy the script of the smooth objects into your map.
-4. Do not run it together with another version of AMT, they use the same keys.
+5. Do not run it together with another version of AMT, they use the same keys.
 
 It needs the resources `editor_main`, `edf` and `move_keyboard` of the MTA map editor.
 

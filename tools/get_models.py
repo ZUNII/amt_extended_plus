@@ -1,6 +1,10 @@
 """Makes the model files that AMT Extended+ needs for smooth curves and edges, from your own copy of GTA San Andreas.
 
+Double-click this file and follow the text in the window, or give it the folder of the game:
+
     python tools/get_models.py "C:/Games/GTA San Andreas"
+
+A guide with every step: docs/get-models.md
 
 The models belong to Rockstar Games, so they are not part of this repository. The script only reads the game. It writes
 into the folder "smooth" and adds the files to meta.xml. Python 3.8 or newer, nothing else is needed.
@@ -249,10 +253,38 @@ def add_to_meta():
         print("meta.xml")
 
 
-def main():
-    if len(sys.argv) != 2 or not os.path.isfile(os.path.join(sys.argv[1], "models", "gta3.img")):
-        sys.exit(__doc__)
-    game = sys.argv[1]
+def is_game(folder):
+    return os.path.isfile(os.path.join(folder, "models", "gta3.img"))
+
+
+def find_game():
+    """The folder that MTA uses, or None"""
+    try:
+        import winreg
+        path = r"SOFTWARE\WOW6432Node\Multi Theft Auto: San Andreas All\Common"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
+            folder = winreg.QueryValueEx(key, "GTA:SA Path")[0]
+        return folder if is_game(folder) else None
+    except (ImportError, OSError):
+        return None
+
+
+def ask_for_game():
+    found = find_game()
+    if found:
+        print("GTA San Andreas was found here:\n\n    %s\n" % found)
+        print("Press Enter to use it, or type another folder and press Enter.")
+    else:
+        print("In which folder is GTA San Andreas? It is the folder with gta_sa.exe.")
+        print("Type it, or pull the folder from the Explorer into this window. Then press Enter.")
+    while True:
+        folder = input("\n> ").strip().strip('"') or found or ""
+        if is_game(folder):
+            return folder
+        print("There is no models\\gta3.img in this folder. Please try another one.")
+
+
+def make_all(game):
     archive = Archive(os.path.join(game, "models", "gta3.img"))
 
     shade_textures = {}
@@ -286,4 +318,24 @@ def main():
     add_to_meta()
 
 
-main()
+def main():
+    if not os.path.isfile(os.path.join(ROOT, "meta.xml")) or not os.path.isdir(OUT):
+        sys.exit("The other files of AMT Extended+ are missing. Unpack the whole ZIP file first, then start this file again.")
+    if len(sys.argv) > 1:
+        if not is_game(sys.argv[1]):
+            sys.exit("There is no models/gta3.img in this folder: " + sys.argv[1])
+        make_all(sys.argv[1])
+    else:
+        make_all(ask_for_game())
+    print("\nDone. All models are in the folder \"smooth\".")
+
+
+# After a double click the window would close before anybody can read the text
+try:
+    main()
+except (SystemExit, OSError) as error:
+    if len(sys.argv) > 1:
+        raise
+    print("\nThat did not work:\n%s" % error)
+if len(sys.argv) == 1:
+    input("\nPress Enter to close this window.")
