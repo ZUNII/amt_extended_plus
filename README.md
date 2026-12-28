@@ -112,7 +112,8 @@ The code of AMT Extended is still in the history of this repository.
 
    **Never used Python before? [This guide](docs/get-models.md) explains every step** and what to do if something goes
    wrong. Without this step everything else works, but *One smooth object* and the objects for the edge do not.
-3. Put the folder `amt_extended_plus` into the resources of your server.
+3. Put the folder `amt_extended_plus` into the resources of your server. You reach your server only by FTP? Do step 2 on your
+   own PC all the same and upload the finished folder, [here is how](docs/get-models.md#5b-the-server-is-reached-by-ftp).
 4. Type into the console of the server:
 
    ```
