@@ -1,85 +1,51 @@
-# AMT Extended
+# AMT Extended+
 
-> [!NOTE]
-> This is a **derivative work** based on the original AMT. Full credit to the original authors below.
+A track building toolbox for the MTA:SA map editor. It is based on Arezu's Mapping Toolbox and this repository is a
+fork of [AMT Extended](https://github.com/Farlezz/amt_extended).
 
-**AMT Extended** is a refactored version of Arezu's Mapping Toolbox. It works exactly like the original, but with cleaner code and some nice extras.
+The code base is the one of gute_amt, not the refactored one of AMT Extended. Some ideas of AMT Extended were written
+again for it: tilted loops, the preview of the duplicator, names on the direction pictures and special directions for the
+models 7657 and 982. The code of AMT Extended is still in the history of this repository.
 
-## What Changed
+## Windows
 
-The original AMT was completely refactored to be easier to maintain. Here's what's different:
+Press F7 to open the toolbox and use the arrows to change the window.
 
-### The Refactor
+- **Generator**: loops and wallrides, like in AMT. *Loop tilt* turns the whole loop to the side.
+- **Duplicator**: repeats the step from one element to another. *Follow the arc* continues bends.
+- **Curve**: fills the way between a start shade and an end shade along a curve that is pulled with the mouse.
+  - *Multiplier*: more shades in between
+  - *Rotate shades* / *Twist shades*: turn the shades with rings in the map
+  - *Banking*: lean into the bend
+  - *Continue*: the end shade becomes the next start shade, without a kink
+  - *Edit curve*: click on a shade between start and end of a generated curve to change the curve later. The settings are saved in the map
+- **Along the curve**: repeats an object beside the start shade up to the end shade, on one or both sides.
+- **Recorder**: records a drive in the test mode, goes through it and puts a shade under the car.
 
-The original AMT was 3 files with almost 2,000 lines of code. A lot of it was duplicated - the same geometry calculations appeared twice (once for preview, once for generation). This made it hard to fix bugs because you had to change things in two places.
+## Keys and commands
 
-Everything got split into 14 smaller files with shared code moved into modules that both client and server can use. The result:
-- **-568 lines** of duplicated code gone
-- **-17%** total code size (1,979 → 1,650 lines)
-- **Much easier** to find and fix things
+| Input | What it does |
+| --- | --- |
+| F7 | open and close the toolbox |
+| N | start or restart recording while driving, otherwise play and pause |
+| M | stop |
+| Ctrl+Z, `/des` | undo everything that was generated in one go |
 
-### File Organization
-
-```
-amt_extended/
-├── client/          # 7 modules for GUI, preview, events, etc.
-├── server/          # 2 modules for generation and duplication
-├── shared/          # 4 utilities used by both client and server
-├── record/          # Recording system (unchanged)
-└── meta.xml
-```
-
-All the global variables are now properly namespaced under `AMT.*` instead of floating around. This prevents conflicts with other resources.
-
-### New Features
-
-Things that weren't in the original:
-
-- **Curved Loop Mode** - New "Twist Rotation" controls for making banked loops and curved tracks
-- **Preview Changes** - If the preview has more than 500 objects it will be displayed in a more *not-PC-crashing* way
-- **Bug Fixes** - Fixed some preview/generation mismatch issues
-
-### Everything Else Still Works
-
-All the original features work exactly the same:
-- F7 to toggle, /des to undo
-- Generator and Duplicator modes
-- Recording system (n/m keys)
-- Real-time preview
-- 3D directional arrows
-- Autocount, rotation controls, etc.
+The button *Old design* switches between the dark design and the old one.
 
 ## Installation
 
-1. Drop the `amt_extended` folder into `server/mods/deathmatch/resources/`
-2. Start it with `start amt_extended`
-3. Press F7 in the editor
+1. Put the files into a folder `amt_extended_plus` in the resources of the server. The name must not contain a `+`.
+2. `refresh`, then `start amt_extended_plus`
+3. Do not run it together with another version of AMT, they use the same keys and events.
 
-Requires MTA:SA 1.5+, Editor, and EDF resource.
+It needs the resources `editor_main`, `edf` and `move_keyboard` of the MTA map editor.
 
 ## Credits
 
-### Original AMT
-*   **~pS|Arezu** - Created the original AMT that made all this possible
-*   **~pS|Rextox** - Made the UI graphics
+- **Original AMT** by ~pS|Arezu (code) and ~pS|Rextox (graphics)
+- **gute_amt** by Zeet
+- **AMT Extended** by farlezz, tested by Corrupt
 
-### gute_amt
-*   **Zeet** - Added preview features and improvements (didn't want credit but too bad)
-
-### AMT Extended
-*   **farlezz** - this (vibecoded with my LLM homies - told them what to do, they did the heavy lifting)
-*   **Corrupt** - tested the tool and provided invaluable feedback (also might've had the original idea for this but we're still arguing about that)
-
-## License
-
-As per the original author (Arezu):
-> *"You are free to edit this 'spaghetti' code if you include credits."*
-
-AMT Extended follows the same terms - free to use and modify as long as you keep the credits chain intact:
-
-**Credits Chain:**
-- **Original AMT** by ~pS|Arezu and ~pS|Rextox
-- **gute_amt** improvements by Zeet
-- **AMT Extended** refactor and enhancements by farlezz
-
-If you fork this, just mention it's based on: **AMT Extended** → **gute_amt** → **original AMT**
+Arezu about the license of AMT: *"You are free to edit this 'spaghetti' code if you include credits."*
+Keep the credits if you use or change this.
