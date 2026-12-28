@@ -7,6 +7,10 @@ local MAX_ANGLE = 2        -- degrees between two cuts, smaller = smoother
 local PIECE = 60           -- length (m) of the pieces. GTA cannot handle collisions that are bigger than 255 m
 local GRID = 128           -- GTA stores collisions in steps of 1/128 m
 local CAP = 0.03
+local SAG = 0.005          -- so far (m) the straight parts of the model may be away from the curve
+local ROAD_STEP = 0.5      -- length (m) of the triangles on which the wheels roll, in a straight part they are longer
+local TRIES = 14           -- places that are compared for each of its ends
+local ROAD_ERROR = 0.0015  -- so uneven (m) this surface may be
 
 ---------------------------------------------------------------------------------------------------- Binary data
 
@@ -135,7 +139,14 @@ function Bend.read(dff, col)
 	for _, vertex in ipairs(model.vertices) do
 		for i = 1, 3 do half[i] = math.max(half[i], math.abs(vertex[i])) end
 	end
-	return {model = model, parts = parts, collision = readCollision(col), half = half}
+	-- The surface on which the cars drive is made separately, see getRoad
+	local collision, road, top = readCollision(col), {}, -math.huge
+	for _, vertex in pairs(collision.vertices) do top = math.max(top, vertex[3]) end
+	for i, t in ipairs(collision.triangles) do
+		local lowest = math.min(collision.vertices[t[1]][3], collision.vertices[t[2]][3], collision.vertices[t[3]][3])
+		if lowest > top - 0.01 then road[#road + 1] = t end
+	end
+	return {model = model, parts = parts, collision = collision, half = half, road = road}
 end
 
 -- The same for the objects of the edge. Their files are made for this: x = along the track, y = outwards, z = up.
@@ -215,10 +226,44 @@ end
 
 ---------------------------------------------------------------------------------------------------- Bending
 
-local makeShape
+-- The surface for the wheels as a band: its left and right end (sideways, up), its normal and whether the triangles are turned.
+-- nil if the user has turned the object so that the surface is no band along the track
+local function getRoad(source, turn, info, scale, before, after, low, high)
+	local axis, side, up = info.axis, info.side, info.up
+	local across = turn[side]
+	local ends, material, direction = {}, nil, nil
+	for _, t in ipairs(source.road) do
+		local corners = {}
+		for i = 1, 3 do
+			local vertex = source.collision.vertices[t[i]]
+			local v = M.toWorld(turn, M.mul(vertex, scale))
+			if math.min(math.abs(v[axis] - low), math.abs(v[axis] - high)) > 0.05 then return end
+			corners[i] = v
+			local place = M.dot(v, across)
+			if not ends[1] or place < ends[1].place then ends[1] = {v[side], v[up], place = place} end
+			if not ends[2] or place > ends[2].place then ends[2] = {v[side], v[up], place = place} end
+		end
+		material, direction = t[4], M.cross(M.sub(corners[2], corners[1]), M.sub(corners[3], corners[1]))
+	end
+	if not material then return end
+	local width = ends[2].place - ends[1].place
+	local sideways, upwards = (ends[2][1] - ends[1][1]) / width, (ends[2][2] - ends[1][2]) / width
+	-- The other rows lie beside it, see job.rows
+	local left, right = math.huge, -math.huge
+	for _, vertex in ipairs(source.model.vertices) do left, right = math.min(left, vertex[side]), math.max(right, vertex[side]) end
+	local row = (right - left) * scale
+	local from, to = -before * row, width + after * row
+	local a = {ends[1][1] + sideways * from, ends[1][2] + upwards * from}
+	local b = {ends[1][1] + sideways * to, ends[1][2] + upwards * to}
+	local forward, other = {0, 0, 0}, {0, 0, 0}
+	forward[axis], other[side], other[up] = info.sign, sideways, upwards
+	return {a, b, normal = {-upwards, sideways}, width = to - from, material = material, turned = M.dot(M.cross(other, forward), direction) < 0}
+end
+
+local makeShape, getRest
 Bend.PIECE = PIECE
 
--- job: startPos, endPos, startM, endM, handleA, handleB, axis, bank, rotation, continuous (see M.solve), scale, and
+-- job: startPos, endPos, startM, endM, handleA, handleB, axis, bank, rotation, continuous (see M.solve), scale, exact = the height fits exactly to the end shades (since version 1.6), and
 -- rows = {before, after} (optional): how many more of the object lie beside it, in the directions -side and +side
 -- source: from Bend.read. Returns the shape for Bend.getPiece: {pieces, length}, or nil and a reason
 function Bend.new(job, source)
@@ -239,8 +284,18 @@ function Bend.new(job, source)
 	for _, vertex in ipairs(source.model.vertices) do left, right = math.min(left, vertex[side]), math.max(right, vertex[side]) end
 	reason = M.checkRows(info, job.rows)
 	if reason then return nil, reason end
+	local road, withoutRoad
 	for i, mesh in ipairs({source.model, source.collision}) do
 		local copy = {vertices = {}, triangles = {}}
+		if i == 2 then
+			road = getRoad(source, turn, info, scale, before, after, low, high)
+			withoutRoad = road and {} or mesh.triangles
+			local isRoad = {}
+			for _, t in ipairs(source.road) do isRoad[t] = true end
+			for _, t in ipairs(road and mesh.triangles or {}) do
+				if not isRoad[t] then withoutRoad[#withoutRoad + 1] = t end
+			end
+		end
 		for row = -before, after do
 			local numbers = {}
 			for n, vertex in pairs(mesh.vertices) do
@@ -252,7 +307,7 @@ function Bend.new(job, source)
 				numbers[n] = #copy.vertices + 1
 				copy.vertices[numbers[n]] = v
 			end
-			for _, t in ipairs(mesh.triangles) do
+			for _, t in ipairs(i == 2 and withoutRoad or mesh.triangles) do
 				-- Without the sides where two rows touch, wheels could get stuck there
 				local a, b, c = mesh.vertices[t[1]][side], mesh.vertices[t[2]][side], mesh.vertices[t[3]][side]
 				local inside = row > -before and math.max(a, b, c) < left + CAP or row < after and math.min(a, b, c) > right - CAP
@@ -262,7 +317,14 @@ function Bend.new(job, source)
 		meshes[i] = copy
 	end
 
-	return makeShape(info, source, axis, meshes, low, high - low)
+	local shape = makeShape(info, source, axis, meshes, low, high - low)
+	shape.road = road
+	shape.exact = job.exact and road and true or false
+	if shape.exact and shape.pieces == 1 and shape.repeats > 1 and math.abs(getRest(shape, 0) - getRest(shape, shape.length)) > 1e-4 then
+		-- One piece can only fit exactly to one of the end shades
+		shape.pieces, shape.perPiece = 2, math.ceil(shape.repeats / 2)
+	end
+	return shape
 end
 
 -- Repeat the meshes as often as they fit, and stretch them a little so that they end exactly at the end.
@@ -282,7 +344,8 @@ function makeShape(info, source, axis, meshes, low, size, repeats)
 		end
 		before = m
 	end
-	local step = math.max(1, math.min(8, MAX_ANGLE / math.max(sharpest, 1e-6)))
+	sharpest = math.max(sharpest, 1e-6)
+	local step = math.max(1, math.min(8, MAX_ANGLE / sharpest, math.sqrt(8 * SAG / math.rad(sharpest))))
 	local cuts = math.ceil(unitLength / step)
 	local places = {}
 	for k = 1, cuts - 1 do places[k] = low + size * k / cuts end
@@ -384,6 +447,112 @@ local function bendMesh(shape, mesh, first, last, origin, grid)
 	return result
 end
 
+local function getNormal(shape, m) return M.add(M.mul(m[shape.info.side], shape.road.normal[1]), M.mul(m[shape.info.up], shape.road.normal[2])) end
+
+-- The point of the grid next to the surface. To the side it may be a bit further away, that is not noticed
+local function snapToGrid(shape, origin, pos, m, normal, f)
+	local road, side, up = shape.road, shape.info.side, shape.info.up
+	local a, b = road[1], road[2]
+	local sideways, upwards = a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f
+	local low, rest = {}, {}
+	for i = 1, 3 do
+		local value = (pos[i] - origin[i] + m[side][i] * sideways + m[up][i] * upwards) * GRID
+		low[i] = floor(value)
+		rest[i] = value - low[i]
+	end
+	local best, error, x, y, z = math.huge, nil, nil, nil, nil
+	for i = 0, 1 do
+		for j = 0, 1 do
+			for k = 0, 1 do
+				local dx, dy, dz = i - rest[1], j - rest[2], k - rest[3]
+				local away = math.abs(dx * normal[1] + dy * normal[2] + dz * normal[3])
+				local value = away + 0.02 * (dx * dx + dy * dy + dz * dz)
+				if value < best then best, error, x, y, z = value, away, low[1] + i, low[2] + j, low[3] + k end
+			end
+		end
+	end
+	return {x / GRID, y / GRID, z / GRID}, error / GRID
+end
+
+-- The surface for the wheels between two places of the track. A collision only knows steps of 1/128 m, that alone would
+-- be bumps of 4 mm. So the triangles end where the curve goes through points of this grid as exactly as possible
+-- Returns a list of rows: {at = place on the track, points from the left to the right side (relative to origin)}
+local function getRoadRows(shape, origin, from, to)
+	local info, road = shape.info, shape.road
+	local side, up = info.side, info.up
+	local function snap(...) return snapToGrid(shape, origin, ...) end
+	local at, pos, m = from, info.track(from)
+	local normal = getNormal(shape, m)
+	local rows = {}
+	local function addRow(count)
+		local row = {at = at}
+		for i = 0, count do row[i + 1] = snap(pos, m, normal, i / count) end
+		rows[#rows + 1] = row
+	end
+	while at < to - 1e-6 do
+		M.rest()
+		-- How much it bends here decides about the length, how much it twists about the triangles side by side
+		local _, ahead = info.track(math.min(to, at + 1))
+		local aheadNormal = getNormal(shape, ahead)
+		local distance = math.min(1, to - at)
+		local bend = M.len(M.sub(aheadNormal, normal)) / distance
+		local step = math.max(ROAD_STEP, math.min(8, math.sqrt(8 * ROAD_ERROR / 2 / math.max(bend, 1e-6))))
+		local across = M.add(M.mul(m[side], road.normal[2]), M.mul(m[up], -road.normal[1]))
+		local twist = math.abs(M.dot(aheadNormal, across)) / distance
+		local count = math.max(1, math.min(6, math.ceil(twist * step * road.width / 4 / ROAD_ERROR)))
+		if not rows[1] then addRow(count) end
+		local best, bestAt, bestPos, bestM, bestNormal = math.huge, nil, nil, nil, nil
+		if at + step * 1.5 >= to then
+			bestAt = to
+			bestPos, bestM = info.track(to)
+			bestNormal = getNormal(shape, bestM)
+		else
+			for try = 0, TRIES do
+				local place = at + step * (1 - try * 0.7 / TRIES)
+				local p, frame = info.track(place)
+				local n = getNormal(shape, frame)
+				local value = 0
+				for i = 0, count do
+					local _, error = snap(p, frame, n, i / count)
+					value = math.max(value, error)
+					if value >= best then break end
+				end
+				if value < best then best, bestAt, bestPos, bestM, bestNormal = value, place, p, frame, n end
+				if value < 0.0003 then break end
+			end
+		end
+		at, pos, m, normal = bestAt, bestPos, bestM, bestNormal
+		addRow(count)
+	end
+	return rows
+end
+
+-- Triangles between the rows first to last. move: is added to the points
+local function addRoad(shape, mesh, rows, first, last, move)
+	local before, old
+	for n = first, last do
+		M.rest()
+		local start, count = #mesh.vertices, #rows[n] - 1
+		for _, point in ipairs(rows[n]) do mesh.vertices[#mesh.vertices + 1] = M.add(point, move) end
+		-- The two rows can have different numbers of points
+		local i, j = before and 0 or count, before and 0 or count
+		old = old or count
+		while i < old or j < count do
+			local a, b, c = before + i + 1, start + j + 1, nil
+			if j >= count or i < old and (i + 1) / old <= (j + 1) / count then
+				i = i + 1
+				c = before + i + 1
+			else
+				j = j + 1
+				c = start + j + 1
+			end
+			if not shape.road.turned then b, c = c, b end
+			mesh.triangles[#mesh.triangles + 1] = {a, b, c, shape.road.material}
+		end
+		before, old = start, count
+	end
+end
+
 ---------------------------------------------------------------------------------------------------- Writing
 
 local function getBounds(vertices)
@@ -451,16 +620,70 @@ local function writeCollision(mesh, model)
 	return "COLL" .. int(#body) .. body
 end
 
+-- How far the surface for the wheels is above a step of the collision at this place
+function getRest(shape, at)
+	local info, a, b = shape.info, shape.road[1], shape.road[2]
+	local pos, m = info.track(at)
+	local height = (pos[3] + m[info.side][3] * (a[1] + b[1]) / 2 + m[info.up][3] * (a[2] + b[2]) / 2) * GRID
+	return (height - floor(height + 1e-6)) / GRID
+end
+
+-- The position of a piece in the map, its rotation is 0
+local function getOrigin(shape, index)
+	local info = shape.info
+	local first = (index - 1) * shape.perPiece
+	local middle = info.track((first + math.min(shape.repeats, first + shape.perPiece)) / 2 * shape.unitLength)
+	-- Whole meters: then both pieces round the collision in the same way where they meet, and there is no step
+	local origin = {floor(middle[1] + 0.5), floor(middle[2] + 0.5), floor(middle[3] + 0.5)}
+	if shape.exact then
+		-- The height fits to the shade at the start, or for the last piece to the one at the end. Older objects stand in
+		-- the maps without this, their place must stay the same
+		origin[3] = origin[3] + getRest(shape, index == shape.pieces and index > 1 and info.length or 0)
+	end
+	return origin
+end
+
+-- The surface for the wheels of one piece, from and to = its places on the track
+local function addPieceRoad(shape, mesh, index, from, to, origin)
+	-- All pieces share one list of rows, so they fit together exactly
+	local base = getOrigin(shape, 1)
+	shape.rows = shape.rows or getRoadRows(shape, base, 0, shape.length)
+	local rows, move = shape.rows, M.sub(base, origin)
+	local rest = (move[3] + 0.5) % 1 - 0.5
+	if math.abs(rest) < 1e-6 then
+		local first, last = 1, #rows
+		while rows[first].at < from - 1e-6 do first = first + 1 end
+		for n = #rows, first, -1 do
+			if rows[n].at >= to - 1e-6 then last = n end
+		end
+		if index == 1 then first = 1 end
+		return addRoad(shape, mesh, rows, first, last, move)
+	end
+	-- The last piece has other steps in its height. It begins a bit earlier, at a place where it is exact
+	local best, bestAt = math.huge, from
+	for try = 0, 40 do
+		local place = from - 0.03 - try * 0.07
+		if place <= 0 then break end
+		local pos, m = shape.info.track(place)
+		local normal = getNormal(shape, m)
+		local value = 0
+		for side = 0, 1 do value = math.max(value, (select(2, snapToGrid(shape, origin, pos, m, normal, side)))) end
+		if value < best then best, bestAt = value, place end
+		if value < 0.0002 then break end
+	end
+	rows = getRoadRows(shape, origin, bestAt, to)
+	addRoad(shape, mesh, rows, 1, #rows, {0, 0, 0})
+end
+
 -- Piece number index of the track. Returns its position in the map (its rotation is 0), the DFF and the COL
 function Bend.getPiece(shape, index)
 	local first = (index - 1) * shape.perPiece + 1
 	local last = math.min(shape.repeats, first + shape.perPiece - 1)
-	local middle = shape.info.track((first - 1 + last) / 2 * shape.unitLength)
-	-- Whole meters: then both pieces round the collision in the same way where they meet, and there is no step
-	local origin = {floor(middle[1] + 0.5), floor(middle[2] + 0.5), floor(middle[3] + 0.5)}
+	local origin = getOrigin(shape, index)
 	return origin, function()
 		local model = bendMesh(shape, shape.model, first, last, origin)
-		return writeModel(model, shape.source.parts),
-			writeCollision(bendMesh(shape, shape.collision, first, last, origin, GRID), model)
+		local collision = bendMesh(shape, shape.collision, first, last, origin, GRID)
+		if shape.road then addPieceRoad(shape, collision, index, (first - 1) * shape.unitLength, last * shape.unitLength, origin) end
+		return writeModel(model, shape.source.parts), writeCollision(collision, model)
 	end
 end

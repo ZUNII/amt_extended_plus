@@ -120,7 +120,10 @@ end
 
 -- The row to which this object belongs, or nil and a reason. finish: a chain is used like the state of a curve in along_c.lua
 function Chain.new(element)
-	if Smooth.isSmooth(element) then return nil, "Click on the track and not on an object at its edge." end
+	if Smooth.isSmooth(element) then
+		if not Objects.isTrack(element) then return nil, "Click on the track and not on an object at its edge." end
+		return {members = {element}, smooth = true, id = getElementID(element), finish = {}}
+	end
 	local members = Chain.find(element)
 	if #members < 2 then return nil, "That is no curve and no row of generated objects." end
 	return {members = members, id = getElementID(getNumber(element) and element or members[2]), finish = {}}
@@ -133,6 +136,11 @@ function Chain.getTrack(chain)
 	chain.checked = now
 	local key = getKey(chain)
 	if key == chain.key then return chain.info, key end
+	if chain.smooth then
+		if not Objects.isUsable(chain.members[1]) then return end
+		chain.key, chain.info = key, Objects.getSmoothTrack(chain.members[1])
+		return chain.info, key
+	end
 	local poses, half = {}, nil
 	for _, member in ipairs(chain.members) do
 		if Objects.isUsable(member) then

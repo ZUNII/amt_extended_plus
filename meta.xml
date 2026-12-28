@@ -1,5 +1,5 @@
 <meta>
-	<info name="AMT Extended+" author="Arezu, Rextox (AMT), Zeet (gute_amt), ideas from AMT Extended by farlezz" version="1.5.3" type="script" />
+	<info name="AMT Extended+" author="Arezu, Rextox (AMT), Zeet (gute_amt), ideas from AMT Extended by farlezz" version="1.0" type="script" />
 	<!-- For the smooth curves: to copy the script into the map. Allow it with: aclrequest allow amt_extended_plus all -->
 	<aclrequest>
 		<right name="general.ModifyOtherObjects" access="true" />
@@ -22,10 +22,13 @@
 	<script src="duplicator_c.lua" type="client" />
 	<script src="curve_c.lua" type="client" />
 	<script src="edge_c.lua" type="client" />
+	<script src="color_c.lua" type="client" />
 	<script src="chain_c.lua" type="client" />
 	<script src="along_c.lua" type="client" />
 	<script src="recorder_c.lua" type="client" />
 	<file src="img/cimg.png" />
+	<file src="img/color_wheel.png" />
+	<file src="img/color_bar.png" />
 	<file src="font/Roboto-Regular.ttf" />
 	<file src="font/Roboto-Bold.ttf" />
 	<file src="img/generator_background.png" />

@@ -42,20 +42,23 @@ handles or how you turn the curve in between.
 
 ### More room
 
-**More rows** puts the same curve beside itself, up to 10 times on each side. It is still one smooth object.
+**More rows** puts the same curve beside itself, up to 10 times on each side. It works with single shades too, and with
+*One smooth object* all rows are still one object.
 
 ![One row and three rows](docs/more-rows.png)
 
 ### Fences and other objects on the edge
 
 The window **Along the curve** puts objects exactly on the edge of the track. They are bent like the track itself. Size,
-height, gap and color can be changed.
+height, gap and color can be changed. The color comes from a color wheel or as a hex code.
 
 ![A track without and with a fence](docs/edges.png)
 
 There are ten objects to choose from, and you can use an object of your own:
 
 ![All objects for the edge](docs/edge-objects.png)
+
+![The color wheel beside the window](docs/color-wheel.png)
 
 ### Works with parts from older versions
 
@@ -76,11 +79,12 @@ be placed under the car and used as the start of the next curve.
 
 ![The windows Generator, Curve, Along the curve and Recorder](docs/windows.png)
 
-If you like the old look better, click on **Old design**.
+The window can be made bigger or smaller, from 70 to 200 %: click on **-** and **+** at its top left, or pull the corner.
+The percentage between them sets it back to normal. If you like the old look better, click on **Old design**.
 
 ## Compared with AMT Extended
 
-| | AMT Extended 1.1.2 | AMT Extended+ 1.5.3 |
+| | AMT Extended 1.1.2 | AMT Extended+ 1.0 |
 | --- | --- | --- |
 | Loops and wallrides | yes | yes, the whole loop can be tilted as well |
 | Curve between two shades | – | yes, pulled with the mouse |
@@ -89,6 +93,7 @@ If you like the old look better, click on **Old design**.
 | Fences, cones and more on the edge | – | 10 bent objects or your own one |
 | Duplicator | straight steps | straight steps or along the arc |
 | Recorder | keys N and M | with its own window and a timeline |
+| Size of the window | fixed | 70 to 200 % |
 | Undo | `/des` | `/des` or Ctrl+Z, everything at once |
 
 The code is not based on the refactored one of AMT Extended but on gute_amt, and most of it was written again since then.
@@ -129,6 +134,10 @@ Press **F7** to open the toolbox. The arrows at the top change the window.
 3. Tick **One smooth object** if you want a track without steps.
 4. Click on **Generate!**. With *Continue* the end shade becomes the start of the next curve.
 
+To go on from a smooth curve that is already in the map, click on *Start* and then on the end of that curve.
+
+All buttons that wait for a click in the map also work with the crosshair of the freecam. Handles need the mouse cursor.
+
 | Setting | What it does |
 | --- | --- |
 | Rotate shades, Twist shades | turn the shades with the rings in the map: all alike, or more and more up to the end |
@@ -137,7 +146,7 @@ Press **F7** to open the toolbox. The arrows at the top change the window.
 | Multiplier | more or fewer shades than calculated |
 | Soft ends | 0 to 100 %, how slowly the bend begins. Only for smooth objects |
 | Fixed start and end | the ends always fit to the shades. Only for smooth objects |
-| More rows: left, right | makes the track wider. Only for smooth objects |
+| More rows: left, right | makes the track wider |
 
 **Change it later:** click on *Edit curve*, then on the curve. Change it and click on *Replace the curve*. Objects on its
 edge move along. This works even if the start and end shades are gone.
@@ -149,10 +158,11 @@ edge move along. This works even if the start and end shades are gone.
 1. Open the window **Along the curve**. The curve that you made last is chosen already. For another one, or for a loop or
    wallride, click on the second button and then on the track.
 2. Click on **Edge**. The list opens above the window.
-3. Press the key of an object, **Q**, **E** or **B** for the side and **C** for the next color.
+3. Press the key of an object, **Q**, **E** or **B** for the side and **C** to choose the color.
 4. Press **Enter**.
 
-*Distance* is the gap between the objects. *Edit group* changes them later.
+*Distance* is the gap between the objects. *Edit group* changes them later. *Reset* begins again and leaves the generated
+objects in the map.
 
 With *Edge: nothing* the window repeats a single object, such as a lamp, along the track. Choose it with the first button.
 *Fixed distance* keeps the distances while you move the whole group.

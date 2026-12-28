@@ -56,6 +56,10 @@ function Smooth.getHalf(element)
 	return M.mul(getSource(tonumber(model), edge and true).half, tonumber(scale))
 end
 
+function Smooth.getScale(element)
+	return tonumber(tostring(getElementData(element, DATA)):match("^%d+|%d+|%S+ (%S+)")) or 1
+end
+
 -- Length and thickness of an object for the edge
 function Smooth.getEdgeSize(model)
 	local source = getSource(model, true)
@@ -99,9 +103,13 @@ end
 -- job: see Bend.new
 function Smooth.pack(model, job)
 	local rows, soft = job.rows or {}, job.soft or 0
-	if soft > 0 or job.fixed then rows = {rows[1] or 0, rows[2] or 0, soft, job.fixed and 1 or nil} end
+	if job.exact then
+		rows = {rows[1] or 0, rows[2] or 0, soft, job.fixed and 1 or 0, 1}
+	elseif soft > 0 or job.fixed then
+		rows = {rows[1] or 0, rows[2] or 0, soft, job.fixed and 1 or nil}
+	end
 	return table.concat({
-		tostring(model), join({job.axis, job.scale or 1, job.bank, rows[1], rows[2], rows[3], rows[4]}, "%.4f"), join(job.startPos, "%.4f"), join({M.toRotation(job.startM)}, "%.4f"),
+		tostring(model), join({job.axis, job.scale or 1, job.bank, rows[1], rows[2], rows[3], rows[4], rows[5]}, "%.4f"), join(job.startPos, "%.4f"), join({M.toRotation(job.startM)}, "%.4f"),
 		join(job.endPos, "%.4f"), join({M.toRotation(job.endM)}, "%.4f"), join(job.handleA, "%.4f"), join(job.handleB, "%.4f"),
 		join(job.rotation, "%.3f"), join(job.continuous, "%.3f"),
 	}, "|")
@@ -148,7 +156,7 @@ function Smooth.getShape(text)
 	local source = getSource(model, edge and true)
 	if not source then return nil, "The model file is missing." end
 	local job = {
-		axis = parts[2][1], scale = parts[2][2], bank = parts[2][3], rows = parts[2][5] and {parts[2][4], parts[2][5]}, soft = parts[2][6], fixed = parts[2][7] == 1, startPos = parts[3], startM = M.toMatrix(unpack(parts[4])),
+		axis = parts[2][1], scale = parts[2][2], bank = parts[2][3], rows = parts[2][5] and {parts[2][4], parts[2][5]}, soft = parts[2][6], fixed = parts[2][7] == 1, exact = parts[2][8] == 1, startPos = parts[3], startM = M.toMatrix(unpack(parts[4])),
 		endPos = parts[5], endM = M.toMatrix(unpack(parts[6])), handleA = parts[7], handleB = parts[8], rotation = parts[9], continuous = parts[10],
 	}
 	local shape, reason

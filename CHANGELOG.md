@@ -2,6 +2,26 @@
 
 Everything that is different from [AMT Extended](https://github.com/Farlezz/amt_extended) 1.1.2, the newest version first.
 
+## 1.0
+
+The first release. New since the last test version on GitHub (1.5.3):
+
+- The size of the window can be changed from 70 to 200 %, with buttons or by pulling its corner
+- **Color wheel** with hex code for the objects on the edge
+- **More rows** has buttons and also works with single shades
+- Smoother driving surface of smooth objects: it is at most 4 mm away from the ideal line, before up to 33 mm
+- A new curve can start or end exactly at the end of a smooth curve
+- **Reset** in *Along the curve*
+- Tracks can be picked with both buttons of *Along the curve*, also smooth curves that were moved or copied by hand
+- Objects can be picked with the crosshair of the freecam
+- Text in the number fields can be marked with the mouse and replaced
+- Fixed: a new curve floated in the air when it was started from a smooth curve
+- Fixed: the click that `editor_gui` triggers when the mouse button is released was taken for a new one
+
+# Test versions before the release
+
+They had their own numbers.
+
 ## 1.5.3
 - The window is higher and its rows have more space
 
@@ -39,7 +59,7 @@ Everything that is different from [AMT Extended](https://github.com/Farlezz/amt_
 - **Fixed distance** and **Edit group** in *Along the curve*
 - The code was written again, with one file for each window
 
-## 1.0 and 1.1
+## The first test versions
 - New window **Curve**: fills the way between two shades, with handles, rings to turn the shades, banking, *Continue* and
   *Edit curve*
 - New window **Along the curve**: repeats an object beside the track

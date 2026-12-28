@@ -13,7 +13,7 @@ local modeParts, modeButtons = {}, {} -- [mode] = elements that are only shown i
 
 -- start/finish = anchors of the end shades (see Objects.newAnchor), they stay when the shades are deleted.
 -- handles = {a, b} relative to the shades (in their own rotation), so the curve follows when a shade is moved or
--- turned. left, right = more rows beside a smooth curve, soft = how gently its ends begin, fixed = the ends of a smooth curve always fit to the end shades. leave = direction in which the track arrives at the start shade, if it is continued. half = half size of the shades
+-- turned. left, right = more rows beside the curve, soft = how gently its ends begin, fixed = the ends of a smooth curve always fit to the end shades. leave = direction in which the track arrives at the start shade, if it is continued. half = half size of the shades
 local state = {multiplier = 1, axis = 1, swing = 0, bank = 0, left = 0, right = 0, soft = SOFT, fixed = true, rotation = {0, 0, 0}, continuous = {0, 0, 0}}
 local group = Group.new("amtCurve") -- the shades of this curve that are in the map
 local shades, info     -- the current result of M.solve
@@ -64,6 +64,8 @@ local function reset(keepAxis)
 	local leave = state.leave and M.toWorld(startM, state.leave)
 	if not keepAxis then state.axis = M.findAxis(startM, endM, chord, half, leave) end
 	local a, b = M.defaultHandles(startM, endM, chord, state.axis, leave)
+	-- Out of the smooth curve and not back over it
+	if state.finish.out and M.dot(b, state.finish.out) < 0 then b = M.mul(b, -1) end
 	state.handles = {M.toLocal(startM, a), M.toLocal(endM, b)}
 end
 
@@ -117,8 +119,9 @@ local function getJob(s)
 		job.startPos, job.handleA = moveToEdge(s.start, s.axis, from, startM, job.handleA, s)
 		job.soft, job.fixed = s.soft, s.fixed
 		job.endPos, job.handleB = moveToEdge(s.finish, s.axis, to, endM, job.handleB, s)
-		if s.left > 0 or s.right > 0 then job.rows = M.getRight(job) > 0 and {s.left, s.right} or {s.right, s.left} end
 	end
+	job.single = not s.smooth
+	if s.left > 0 or s.right > 0 then job.rows = M.getRight(job) > 0 and {s.left, s.right} or {s.right, s.left} end
 	return job, table.concat(key, " ")
 end
 
@@ -129,8 +132,8 @@ local function getSmooth()
 	if not Smooth.isSupported(model) then
 		return nil, "One smooth object is only possible with " .. table.concat(Smooth.MODELS, ", ") .. "."
 	end
-	job.scale = Smooth.isSmooth(source) and state.scale or getObjectScale(source)
-	state.scale = job.scale
+	job.scale = Smooth.isSmooth(source) and Smooth.getScale(source) or getObjectScale(source)
+	state.scale, job.exact = job.scale, true
 	local text = Smooth.pack(model, job)
 	local shape, reason = Smooth.getShape(text)
 	if not shape then return nil, reason end
@@ -183,8 +186,9 @@ local function update(now)
 	group:show(getSource(), shades, key)
 	if group.key then smoothAt = nil end
 	UI.setText(Curve.button, #group:getMembers() > 0 and "Replace the curve" or "Generate!")
-	UI.setText(Curve.status, shades and string.format("Shades: %d (automatic: %d), length: %.0f m", info.count, info.automatic, info.length) or reason)
-	if state.smooth and shades then UI.setText(Curve.status, string.format("One smooth object, length: %.0f m, rows: %d", info.length, 1 + state.left + state.right)) end
+	local rows = 1 + state.left + state.right
+	UI.setText(Curve.status, shades and string.format("Shades: %d (automatic: %d), length: %.0f m, rows: %d", #shades, info.automatic, info.length, rows) or reason)
+	if state.smooth and shades then UI.setText(Curve.status, string.format("One smooth object, length: %.0f m, rows: %d", info.length, rows)) end
 end
 
 ---------------------------------------------------------------------------------------------------- Continue and change
@@ -205,20 +209,33 @@ local function begin(members)
 end
 
 -- A new start or end shade
-local function setEnd(name, element)
+-- place: where it was clicked, this decides about the end of a smooth curve
+local function setEnd(name, element, place)
 	local own, other = state[name], state[name == "start" and "finish" or "start"]
-	if other and other.element == element then return UI.error("Start and end have to be two different objects.") end
+	if not Objects.isTrack(element) then return UI.error("Click on the track and not on an object at its edge.") end
+	local anchor = Objects.newAnchor(element, place)
+	-- Both ends of one smooth curve are fine
+	if other and other.element == element and other.number == anchor.number then return UI.error("Start and end have to be two different objects.") end
 	if Objects.isMissing(own) and state.handles and #group:getMembers() > 0 then
 		-- Only the end shade of a generated curve is gone: put this one in its place, the bend stays
 		local index = name == "start" and 1 or 2
 		local _, offset = getHandle(index)
-		own.element = element
+		own.element, own.number, own.half = element, anchor.number, nil
 		return setHandle(index, offset)
 	end
 	begin()
-	state[name] = Objects.newAnchor(element)
+	state[name] = anchor
 	if Objects.isMissing(other) then state[name == "start" and "finish" or "start"] = nil end
-	if name == "start" then state.leave = nil end
+	if name == "start" then
+		state.leave = anchor.out and M.toLocal(anchor.m, anchor.out)
+		if anchor.out then
+			-- Go on with as many rows as it has
+			local up = anchor.m[3][3] < 0 and M.mul(anchor.m[3], -1) or anchor.m[3]
+			local rows = anchor.rows or {0, 0}
+			local right = M.dot(M.cross(anchor.out, up), anchor.across) > 0
+			state.left, state.right = rows[right and 1 or 2], rows[right and 2 or 1]
+		end
+	end
 	reset()
 end
 
@@ -584,9 +601,9 @@ end
 
 UI.addPage("Curve", function()
 	UI.picker(15, 54, 230, 24, "Click on the start shade...", function() return "Start: " .. Objects.getAnchorName(state.start) end,
-		function(element) setEnd("start", element) end)
+		function(element, place) setEnd("start", element, place) end)
 	UI.picker(255, 54, 230, 24, "Click on the end shade...", function() return "End: " .. Objects.getAnchorName(state.finish) end,
-		function(element) setEnd("finish", element) end)
+		function(element, place) setEnd("finish", element, place) end)
 	for i, data in ipairs(MODES) do
 		local name = data[1]
 		modeParts[name] = {}
@@ -639,15 +656,18 @@ UI.addPage("Curve", function()
 		if value > 0 then state.multiplier = value end
 	end)
 	Curve.status = UI.label(150, 226, 335, "")
-	Curve.smoothBox = UI.box(150, 254, 130, "One smooth object", false)
-	-- The same curve once more beside this one, as part of the smooth object
+	Curve.smoothBox = UI.box(15, 256, 135, "One smooth object", false)
+	-- The same curve once more beside this one
+	guiLabelSetColor(UI.label(166, 258, 65, "More rows"), 255, 200, 40)
 	for i, side in ipairs({"left", "right"}) do
-		UI.label(i == 1 and 285 or 415, 256, i == 1 and 85 or 32, i == 1 and "More rows: left" or "right")
-		UI.field(i == 1 and 375 or 450, 254, 35, function() return state[side] end, function(value)
-			if value < 0 or value > MAX_ROWS then return end
-			state[side] = math.floor(value)
-			if value >= 1 then guiCheckBoxSetSelected(Curve.smoothBox, true) end
-		end)
+		local x = i * 128 + 110
+		local function set(value)
+			if value >= 0 and value <= MAX_ROWS then state[side] = math.floor(value) end
+		end
+		UI.label(x, 258, 30, side)
+		UI.button(x + 32, 256, 22, 20, "-", function() set(state[side] - 1) end)
+		UI.field(x + 56, 256, 28, function() return state[side] end, set)
+		UI.button(x + 86, 256, 22, 20, "+", function() set(state[side] + 1) end)
 	end
 	Curve.continueBox = UI.box(15, 298, 105, "Continue", true)
 	UI.picker(385, 296, 100, 25, "Click on it...", function() return "Edit curve" end, Curve.load)

@@ -36,17 +36,80 @@ function Objects.getKey(element)
 	return table.concat({getElementModel(element), getElementDimension(element), x, y, z, getElementRotation(element)}, " ")
 end
 
+-- The two ends of the smooth curve to which this object belongs: {[1] = start, [2] = end}. An end is the place of a straight
+-- shade that would be the last one of the curve: {pos, m, out = direction out of the curve, place = where the curve ends,
+-- rows}. The position of the object itself says nothing, it is only somewhere in the middle. nil for all other objects
+local smoothEnds, smoothEndCount = {}, 0
+local function getSmoothEnds(element)
+	local data = tostring(getElementData(element, "amtSmooth") or "")
+	if smoothEnds[data] then return smoothEnds[data] end
+	local index, text = data:match("^(%d+)|(.+)$")
+	local shape = text and Smooth.getShape(text)
+	if not shape or shape.color then return end -- color: an object on the edge of the track
+	local info, ends = shape.info, {origin = Bend.getPiece(shape, tonumber(index)), info = shape.info}
+	for i, at in ipairs({0, info.length}) do
+		local place, m = info.track(at)
+		local out = M.mul(m[info.axis], i == 1 and -info.sign or info.sign)
+		m = M.combine(M.toMatrix(unpack(info.rotation)), m)
+		ends[i] = {pos = M.sub(place, M.mul(out, info.half[info.axis])), place = place, m = m, out = out, side = info.side, rows = info.rows}
+	end
+	if smoothEndCount > 50 then smoothEnds, smoothEndCount = {}, 0 end
+	smoothEnds[data], smoothEndCount = ends, smoothEndCount + 1
+	return ends
+end
+
 -- An anchor is a place in the map that belongs to an element: {element, pos, m}. It follows the element, and stays
--- where it is when the element is gone
-function Objects.newAnchor(element)
+-- where it is when the element is gone. For a smooth curve it is one of its ends: number = 1 or 2, out and rows as above
+function Objects.newAnchor(element, near)
+	local anchor = {element = element}
+	local ends = getSmoothEnds(element)
+	if ends then
+		-- near: the place that was clicked. The object can be moved or turned by hand
+		local position, matrix = Objects.getPose(element)
+		local own = M.add(M.toLocal(matrix, M.sub(near or position, position)), ends.origin)
+		anchor.number = M.len(M.sub(own, ends[1].place)) < M.len(M.sub(own, ends[2].place)) and 1 or 2
+		anchor.rows = ends[anchor.number].rows
+	end
+	Objects.getAnchor(anchor)
+	return anchor
+end
+
+-- The whole track of a smooth curve as it stands in the map, like the result of M.solve. For objects that were copied or
+-- moved by hand, or have lost the settings of their curve
+function Objects.getSmoothTrack(element)
+	local ends = getSmoothEnds(element)
+	if not ends then return end
 	local pos, m = Objects.getPose(element)
-	return {element = element, pos = pos, m = m}
+	local function toMap(place) return M.add(pos, M.toWorld(m, M.sub(place, ends.origin))) end
+	local info = {}
+	for name, value in pairs(ends.info) do info[name] = value end
+	info.rest, info.samples = 0, {}
+	for i, sample in ipairs(ends.info.samples) do info.samples[i] = {pos = toMap(sample.pos)} end
+	function info.track(at)
+		local place, own = ends.info.track(at)
+		return toMap(place), M.combine(own, m)
+	end
+	return info
 end
 
 function Objects.getAnchor(anchor)
-	if Objects.isUsable(anchor.element) then anchor.pos, anchor.m = Objects.getPose(anchor.element) end
+	if Objects.isUsable(anchor.element) then
+		local pos, m = Objects.getPose(anchor.element)
+		local ends = anchor.number and getSmoothEnds(anchor.element)
+		if ends then
+			local last = ends[anchor.number]
+			anchor.pos = M.add(pos, M.toWorld(m, M.sub(last.pos, ends.origin)))
+			anchor.m, anchor.out = M.combine(last.m, m), M.toWorld(m, last.out)
+			anchor.across = anchor.m[last.side]
+		else
+			anchor.pos, anchor.m = pos, m
+		end
+	end
 	return anchor.pos, anchor.m
 end
+
+-- false for the bent objects on the edge of a track, a curve cannot begin there
+function Objects.isTrack(element) return not Smooth.isSmooth(element) or getSmoothEnds(element) ~= nil end
 
 function Objects.isMissing(anchor) return anchor ~= nil and not Objects.isUsable(anchor.element) end
 
@@ -66,7 +129,7 @@ function Objects.unpackAnchor(text, id)
 	local element = id ~= "" and getElementByID(id) or nil -- without an ID it would find any element that has none
 	if element and getElementType(element) ~= "object" then element = nil end
 	if element and (Objects.isUsable(element) or #v ~= 6) then
-		local anchor = Objects.newAnchor(element)
+		local anchor = Objects.newAnchor(element, #v == 6 and {v[1], v[2], v[3]} or nil)
 		return anchor, #v == 6 and Objects.packAnchor(anchor) ~= text
 	end
 	if #v == 6 then return {pos = {v[1], v[2], v[3]}, m = M.toMatrix(v[4], v[5], v[6])} end

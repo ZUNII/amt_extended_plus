@@ -7,8 +7,10 @@ local object             -- anchor of the object (see Objects.newAnchor), it sta
 local fixed              -- see M.along: the distances and count that stay the same when the group is moved
 local track              -- the curve of a group that was loaded from the map. nil = the one of the window "Curve"
 local chain              -- single objects instead of a curve (see chain_c.lua), like loops and wallrides
+local ignored            -- the curve of the window "Curve" is not used after "Reset": its end
 local finish             -- end of the curve for which the group was made
 local group = Group.new("amtAlong")
+local curves = Group.new("amtCurve") -- only to find the objects of a curve
 local list, used         -- the current result of M.along
 local copied             -- the object that is copied
 local smooth, buildAt    -- see Edge.getSmooth, and when it is made
@@ -19,6 +21,11 @@ local solvedAt = 0       -- when M.along was used last
 local lastInput, lastKey -- the settings and the result that the preview shows
 local drag, hover
 local chosen = false     -- the group was clicked, so the keys move it (see Handles.getKeyMove)
+
+local function getMade()
+	local made = Curve.getState()
+	return made and made.finish ~= ignored and made or nil
+end
 
 local function getSource() return group:getSource(object and object.element) end
 
@@ -92,7 +99,7 @@ local function updateEdge(info, curveKey, job, curve, now)
 end
 
 local function update(now)
-	local made = Curve.getState()
+	local made = getMade()
 	if chain and chain.made ~= (made and made.finish) then chain = nil end -- a new curve in the window before
 	local curve = chain or track or made
 	local info, curveKey, job
@@ -152,7 +159,7 @@ local function pack()
 	local numbers = {distance, toNumber(guiCheckBoxGetSelected(Along.bothBox)), toNumber(guiCheckBoxGetSelected(Along.turnBox)),
 		toNumber(fixed and fixed.close), first.distance or 0, first.count or 0, second.distance or 0, second.count or 0, fixed and fixed.across or 0}
 	local id = (not object or Objects.isMissing(object)) and "" or getElementID(object.element):gsub("|", "")
-	return table.concat({table.concat(numbers, " "), id, object and Objects.packAnchor(object) or "", Edge.pack(), chain and "C " .. chain.id or Curve.pack(track or Curve.getState())}, "|")
+	return table.concat({table.concat(numbers, " "), id, object and Objects.packAnchor(object) or "", Edge.pack(), chain and "C " .. chain.id or Curve.pack(track or getMade())}, "|")
 end
 
 -- The parts of such a text
@@ -163,7 +170,8 @@ local function split(data)
 end
 
 local function setChain(new)
-	local made = Curve.getState()
+	ignored = nil
+	local made = getMade()
 	chain, track, new.made = new, nil, made and made.finish
 end
 
@@ -272,7 +280,30 @@ end
 
 ---------------------------------------------------------------------------------------------------- Window
 
+local function setCurve(element)
+	-- Objects that were copied or moved by hand still have the settings of a curve, but it is somewhere else
+	local own = false
+	for _, member in ipairs(curves:find(element) or {}) do own = own or member == element end
+	if not own then
+		local new, reason = Chain.new(element)
+		if new then
+			setChain(new)
+			return UI.info(new.smooth and "The smooth curve is used as the track." or #new.members .. " objects are used as the track.")
+		end
+		if not getElementData(element, "amtCurve") then return UI.error(reason) end
+	end
+	if not Curve.load(element) then return end
+	ignored = nil
+	-- A group that was loaded for changing moves over to this curve
+	if track or chain then track, chain, finish = nil, nil, Curve.getState().finish end
+end
+
 local function setObject(element)
+	-- The objects of the list only need a track, and a smooth curve cannot be repeated: then the track was meant
+	local isList = Edge.isActive() and not Edge.isOwn()
+	if isList and (getElementData(element, "amtCurve") or Chain.new(element)) or Smooth.isSmooth(element) and Objects.isTrack(element) then
+		return setCurve(element)
+	end
 	if Objects.isMissing(object) and #group:getMembers() > 0 then
 		object.element = element -- the group stays, it gets a new object
 	else
@@ -282,16 +313,19 @@ local function setObject(element)
 	lastInput = nil
 end
 
-local function setCurve(element)
-	if not getElementData(element, "amtCurve") then
-		local new, reason = Chain.new(element)
-		if not new then return UI.error(reason) end
-		setChain(new)
-		return UI.info(#new.members .. " objects are used as the track.")
-	end
-	if not Curve.load(element) then return end
-	-- A group that was loaded for changing moves over to this curve
-	if track or chain then track, chain, finish = nil, nil, Curve.getState().finish end
+-- Begin from the start. The objects in the map stay
+local function clear()
+	local made = Curve.getState()
+	ignored = made and made.finish
+	object, track, chain, finish, fixed, chosen = nil, nil, nil, nil, nil, false
+	distance = 0
+	Edge.reset()
+	Edge.close()
+	guiCheckBoxSetSelected(Along.bothBox, false)
+	guiCheckBoxSetSelected(Along.turnBox, true)
+	guiCheckBoxSetSelected(Along.fixedBox, false)
+	group:reset()
+	built = nil
 end
 
 local function generate()
@@ -309,8 +343,9 @@ end
 UI.addPage("Along the curve", function()
 	UI.picker(15, 54, 230, 24, "Click on the object...", function() return "Object: " .. Objects.getAnchorName(object) end, setObject)
 	UI.picker(255, 54, 230, 24, "Click on a curve, loop, wallride...", function()
+		if chain and chain.smooth then return "Track: " .. Objects.getName(chain.members[1]) end
 		if chain then return "Track: " .. #chain.members .. " objects" end
-		local curve = track or Curve.getState()
+		local curve = track or getMade()
 		if not curve then return "Curve: select" end
 		return "Curve from " .. (Objects.isMissing(curve.start) and "a deleted shade" or Objects.getName(curve.start.element))
 	end, setCurve)
@@ -340,8 +375,10 @@ UI.addPage("Along the curve", function()
 		if fixed and value >= 1 then setFixed("count", math.floor(value)) end
 	end)
 	UI.picker(385, 296, 100, 25, "Click on it...", function() return "Edit group" end, load)
+	UI.button(15, 296, 100, 25, "Reset", clear)
 	Along.button = UI.mainButton("Generate!", generate)
 end, function()
+	ignored = nil
 	list, lastInput, drag, hover, chosen = nil, nil, nil, nil, false
 	Edge.close()
 	group:undim()

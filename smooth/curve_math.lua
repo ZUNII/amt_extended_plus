@@ -272,6 +272,9 @@ function M.solve(data)
 	-- How many shades per meter are needed so that there is no gap, not even on the outside of a bend.
 	-- The rotation of the user does not count, otherwise the number would jump while turning the shades
 	local half = data.half
+	-- More rows of single shades: the outer one needs the most. The rows of a smooth object are made in Bend.new
+	local rows = data.single and data.rows or {0, 0}
+	local outer = 1 + 2 * math.max(rows[1], rows[2])
 	local function density(sample, before)
 		local x = sample.at / length
 		local m = frame(sample.dir, sample.up, sample.at, sample.bank)
@@ -284,7 +287,7 @@ function M.solve(data)
 			local k = len(bend)
 			if k > 1e-6 then
 				local out = 0 -- from the middle of the shade to its outer edge
-				for i = 1, 3 do out = out + math.abs(dot(m[i], bend)) / k * half[i] end
+				for i = 1, 3 do out = out + math.abs(dot(m[i], bend)) / k * half[i] * (i == side and outer or 1) end
 				result = k / (2 * math.atan(reach * k / (1 + out * k)))
 			end
 		end
@@ -307,7 +310,8 @@ function M.solve(data)
 	local automatic = math.max(1, math.ceil(need - 0.01))
 	local steps = math.max(1, math.floor(automatic * data.multiplier + 0.5))
 	local info = {length = length, automatic = automatic - 1, count = steps - 1, points = p, samples = samples, frames = {}}
-	if info.count > M.MAX_OBJECTS then return nil, "Too many shades: " .. info.count .. " (limit " .. M.MAX_OBJECTS .. ").", info end
+	local total = info.count * (1 + rows[1] + rows[2])
+	if total > M.MAX_OBJECTS then return nil, "Too many shades: " .. total .. " (limit " .. M.MAX_OBJECTS .. ").", info end
 
 	-- The place between sample n - 1 and sample n
 	local function locate(n, f)
@@ -348,6 +352,8 @@ function M.solve(data)
 		return add(pos, mul(dir, at - inside)), combine(getTurn(inside, progress), base)
 	end
 
+	local reason = data.single and M.checkRows(info, rows)
+	if reason then return nil, reason, info end
 	local shades = {}
 	local n = 2
 	for k = 1, steps - 1 do
@@ -357,9 +363,19 @@ function M.solve(data)
 		local pos, base = locate(n, b.need > a.need and (target - a.need) / (b.need - a.need) or 0)
 		local r, c, progress = data.rotation, data.continuous, k / steps
 		local x, y, z = r[1] + c[1] * progress, r[2] + c[2] * progress, r[3] + c[3] * progress
-		local rx, ry, rz = M.toRotation(combine(M.toMatrix(x, y, z), base))
+		local m = combine(M.toMatrix(x, y, z), base)
+		local rx, ry, rz = M.toRotation(m)
 		info.frames[k] = {pos = pos, base = base, x = x, y = y, z = z, progress = progress}
 		shades[k] = {pos[1], pos[2], pos[3], rx, ry, rz}
+		-- The other rows come after the first one
+		local place = k
+		for row = -rows[1], rows[2] do
+			if row ~= 0 then
+				place = place + steps - 1
+				local other = add(pos, mul(m[side], row * 2 * half[side]))
+				shades[place] = {other[1], other[2], other[3], rx, ry, rz}
+			end
+		end
 	end
 	return shades, nil, info
 end

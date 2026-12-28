@@ -18,7 +18,6 @@ local MODELS = {
 }
 local OWN = #MODELS
 local SIDES = {q = {-1}, e = {1}, b = {1, -1}}
-local COLORS = {{255, 255, 255}, {255, 0, 0}, {255, 110, 0}, {255, 230, 0}, {0, 255, 60}, {0, 200, 255}, {30, 60, 255}, {160, 40, 255}, {255, 40, 160}, {20, 20, 20}}
 local ROW = 22
 local menuOpen = false
 local side = "b"
@@ -29,6 +28,13 @@ local generate
 
 Edge.settings = settings
 function Edge.isActive() return index ~= nil end
+function Edge.reset()
+	index, side = nil, "b"
+	settings.height, settings.inwards, settings.size, settings.gap = 0, 0, 1, 0
+	settings.red, settings.green, settings.blue = 255, 255, 255
+	Edge.setMove({0, 0, 0})
+end
+
 function Edge.isOwn() return index == OWN end
 function Edge.getName() return index and MODELS[index].name end
 
@@ -48,6 +54,7 @@ end
 -- A smooth curve begins at the edge of the end shades. The objects belong on these shades as well
 local function getRest(info, anchor, at)
 	if info.rest then return info.rest end -- single objects, see M.chain
+	if anchor.number then return 0 end -- a smooth curve goes on there, with its own objects on the edge
 	return Objects.isMissing(anchor) and 0 or M.len(M.sub(Objects.getAnchor(anchor), (info.track(at))))
 end
 
@@ -156,7 +163,13 @@ end
 
 ---------------------------------------------------------------------------------------------------- The list
 
-function Edge.close() menuOpen, Edge.isHovered = false, false end
+function Edge.close()
+	menuOpen, Edge.isHovered = false, false
+	Color.close()
+end
+
+function Edge.getColor() return settings.red, settings.green, settings.blue end
+function Edge.setColor(red, green, blue) settings.red, settings.green, settings.blue = red, green, blue end
 
 local function addField(x, y, width, name, low, high)
 	UI.field(x, y, width, function() return settings[name] end, function(value) settings[name] = math.max(low, math.min(high, value)) end)
@@ -178,14 +191,7 @@ function Edge.addControls(create)
 	addField(175, 190, 45, "green", 0, 255)
 	UI.label(230, 192, 30, "blue")
 	addField(262, 190, 45, "blue", 0, 255)
-end
-
-local function nextColor()
-	local current = 0
-	for i, color in ipairs(COLORS) do
-		if color[1] == settings.red and color[2] == settings.green and color[3] == settings.blue then current = i end
-	end
-	settings.red, settings.green, settings.blue = unpack(COLORS[current % #COLORS + 1])
+	UI.button(320, 189, 165, 22, "Color wheel", function() Color.toggle() end)
 end
 
 local function getKey(i) return MODELS[i].key or tostring(i) end
@@ -203,7 +209,7 @@ local function pressKey(key)
 	elseif SIDES[key] then
 		side = key
 	elseif key == "c" then
-		nextColor()
+		if index and index ~= OWN then Color.toggle() end
 	elseif key == "enter" and index then
 		generate()
 		Edge.close()
@@ -228,7 +234,7 @@ local function getRows()
 	rows[#rows + 1] = {"Q", "Only left", side == "q", key = "q"}
 	rows[#rows + 1] = {"E", "Only right", side == "e", key = "e"}
 	rows[#rows + 1] = {"B", "Both sides", side == "b", key = "b"}
-	rows[#rows + 1] = {"C", "Next color", key = "c", color = index and index ~= OWN and tocolor(settings.red, settings.green, settings.blue)}
+	rows[#rows + 1] = {"C", "Choose the color", key = "c", color = index and index ~= OWN and tocolor(settings.red, settings.green, settings.blue)}
 	rows[#rows + 1] = {"Enter", "Generate and close", key = "enter"}
 	rows[#rows + 1] = {"Back", "Close", key = "backspace"}
 	return rows
@@ -237,7 +243,7 @@ end
 -- The list stands on the window. On small screens its rows are lower
 local function getPlace(rows)
 	local left, top, width = UI.getPlace()
-	local row = math.min(ROW, math.floor((top - 12) / (#rows + 1)))
+	local row = math.min(Theme.scale(ROW), math.floor((top - 12) / (#rows + 1)))
 	return left, top - row * (#rows + 1) - 12, width, row
 end
 
