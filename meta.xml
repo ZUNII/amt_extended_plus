@@ -1,15 +1,33 @@
 <meta>
-	<info name="AMT Extended+" author="Arezu, Rextox (AMT), Zeet (gute_amt), ideas from AMT Extended by farlezz" version="1.0" type="script" />
-	<script src="amt_shared.lua" type="shared" />
-	<script src="curve_math.lua" type="shared" />
+	<info name="AMT Extended+" author="Arezu, Rextox (AMT), Zeet (gute_amt), ideas from AMT Extended by farlezz" version="1.5.3" type="script" />
+	<!-- For the smooth curves: to copy the script into the map. Allow it with: aclrequest allow amt_extended_plus all -->
+	<aclrequest>
+		<right name="general.ModifyOtherObjects" access="true" />
+		<right name="function.refreshResources" access="true" />
+	</aclrequest>
+	<script src="editor_s.lua" type="server" />
+	<script src="smooth_s.lua" type="server" />
+	<!-- Shared by all windows -->
+	<script src="smooth/curve_math.lua" type="client" />
+	<script src="curve_rebuild.lua" type="client" />
+	<script src="smooth/bend.lua" type="client" />
+	<script src="smooth/smooth_c.lua" type="client" />
 	<script src="theme_c.lua" type="client" />
-	<script src="amt_gui.lua" type="client" />
+	<script src="ui_c.lua" type="client" />
+	<script src="objects_c.lua" type="client" />
+	<script src="group_c.lua" type="client" />
+	<script src="handles_c.lua" type="client" />
+	<!-- One file for each window, in the order of the arrows -->
+	<script src="generator_c.lua" type="client" />
+	<script src="duplicator_c.lua" type="client" />
 	<script src="curve_c.lua" type="client" />
+	<script src="edge_c.lua" type="client" />
+	<script src="chain_c.lua" type="client" />
 	<script src="along_c.lua" type="client" />
-	<script src="curve_s.lua" type="server" />
-	<script src="amt_generate.lua" type="server" />
-	<script src="amt_duplicate.lua" type="server" />
-	<script src="record/record_c.lua" type="client" />
+	<script src="recorder_c.lua" type="client" />
 	<file src="img/cimg.png" />
+	<file src="font/Roboto-Regular.ttf" />
+	<file src="font/Roboto-Bold.ttf" />
 	<file src="img/generator_background.png" />
+	<!-- tools/get_models.py adds the models of the game for smooth curves and edges here -->
 </meta>

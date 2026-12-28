@@ -1,0 +1,4 @@
+# Models of the game, made by tools/get_models.py. They belong to Rockstar Games: do not commit them
+smooth/*.dff
+smooth/*.col
+smooth/*.txd
